@@ -14,7 +14,7 @@ out = root / "results"
 out.mkdir(exist_ok=True)
 tables = {
     "orders": ("olist_orders_dataset.csv", ["order_id","order_status","order_purchase_timestamp",
-                "order_delivered_customer_date","order_estimated_delivery_date"]),
+                "order_delivered_customer_date","order_estimated_delivery_date","order_delivered_carrier_date"]),
     "reviews": ("olist_order_reviews_dataset.csv", ["order_id","review_score"]),
     "items": ("olist_order_items_dataset.csv", ["order_id","order_item_id","seller_id","price","product_id"]),
     "products": ("olist_products_dataset.csv", ["product_id","product_category_name"]),
@@ -38,6 +38,22 @@ with sqlite3.connect(":memory:") as db:
                          ("monthly_sales","purchase_month"),("category_sales","item_value_brl DESC,category")]:
         outputs[table] = pd.read_sql(f"SELECT * FROM {table} ORDER BY {order}", db)
         outputs[table].to_csv(out / (table+".csv"), index=False, float_format="%.6f")
+    stages = pd.read_sql("""
+        SELECT d.late, o.order_purchase_timestamp, o.order_delivered_carrier_date,
+               o.order_delivered_customer_date
+        FROM orders o JOIN delivery d ON o.order_id=d.order_id
+    """, db)
+    purchase, carrier, arrival = [pd.to_datetime(stages[col]) for col in
+        ["order_purchase_timestamp", "order_delivered_carrier_date", "order_delivered_customer_date"]]
+    valid = purchase.le(carrier) & carrier.le(arrival)
+    stages["handoff_days"] = ((carrier-purchase).dt.total_seconds()/86400).where(valid)
+    stages["transit_days"] = ((arrival-carrier).dt.total_seconds()/86400).where(valid)
+    stage_summary = stages.groupby("late").agg(
+        eligible_orders=("late","size"), usable_orders=("handoff_days","count"),
+        median_purchase_to_carrier_days=("handoff_days","median"),
+        median_carrier_to_customer_days=("transit_days","median"))
+    assert stage_summary.eligible_orders.sum() == len(stages)
+    stage_summary.to_csv(out/"delivery_stages.csv", float_format="%.2f")
     delivery = outputs["delivery_summary"]
     assert delivery.delivered_orders.sum() == db.execute("SELECT COUNT(*) FROM delivery").fetchone()[0]
     assert (delivery.reviewed_orders <= delivery.delivered_orders).all()

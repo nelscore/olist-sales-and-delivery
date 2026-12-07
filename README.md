@@ -12,6 +12,12 @@ Start with the seller associated with 172 late orders out of 1,772 eligible deli
 
 Before changing a seller policy, inspect handoff and carrier transit times for those orders and compare similar routes. The marketplace delivery date describes the whole order. These results alone cannot assign responsibility or estimate the effect of accelerating delivery.
 
+## Where did late orders spend the extra time?
+
+Across the marketplace, median purchase-to-carrier time was 3.50 days for late orders and 2.15 for on-time orders. The larger gap came after handoff: median carrier-to-customer time was 26.20 versus 6.95 days. That makes route and transit-time comparisons a better first investigation than tightening every seller’s dispatch deadline. Route mix and the promised delivery window can affect both groups.
+
+This comparison uses 96,281 orders with complete, chronological timestamps. The remaining 189 still count in the overall delivery metric. Each stage has its own median; adding them would not give the median end-to-end journey. [Stage counts and medians](results/delivery_stages.csv)
+
 ## Working files
 
 - [SQL views](analysis.sql) define the calendar-day deadline, order grain and seller eligibility.
