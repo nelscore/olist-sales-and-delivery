@@ -5,8 +5,9 @@ import sqlite3
 import sys
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import pandas as pd
+
+from delivery_chart import plot_delivery
 
 root = Path(__file__).resolve().parent
 data = Path(sys.argv[1])
@@ -59,16 +60,6 @@ with sqlite3.connect(":memory:") as db:
     assert (delivery.reviewed_orders <= delivery.delivered_orders).all()
     assert abs(outputs["monthly_sales"].item_value_brl.sum() - outputs["category_sales"].item_value_brl.sum()) < .01
 (out / "source_manifest.json").write_text(json.dumps(manifest, indent=2)+"\n")
-fig, axes = plt.subplots(1, 2, figsize=(9,4), layout="constrained")
-labels = delivery.late.map({0:"On time",1:"Late"})
-for ax, values, title, limits in [
-    (axes[0], delivery.delivered_orders, "Delivered orders", (0,100000)),
-    (axes[1], delivery.average_review, "Mean review score (1–5)", (0,5.3)),
-]:
-    bars=ax.bar(labels,values,color=["#32636c","#c46b42"],width=.58)
-    ax.bar_label(bars,labels=[f"{v:,.0f}" if ax is axes[0] else f"{v:.2f}" for v in values])
-    ax.set(title=title, ylim=limits)
-    ax.spines[["top","right"]].set_visible(False)
-fig.savefig(out/"delivery.png",dpi=150)
+plot_delivery(delivery, out / "delivery.png")
 print(delivery.to_string(index=False))
 print(outputs["seller_delivery"].head(1).to_string(index=False))
