@@ -10,6 +10,8 @@
   <img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="MIT licence" />
 </p>
 
+**Portfolio:** [Read the full case study →](https://nelscore.github.io/work/olist.html) · [LinkedIn](https://www.linkedin.com/in/nelsan-analyst/) · [All case studies](https://nelscore.github.io/#work)
+
 > **Decision in 30 seconds.** Of **96,470** delivered orders with both a delivery date and an estimate, **6,534 (6.8%)** missed the promised date. Late orders averaged **2.27/5** vs **4.29/5** for on-time orders. The larger delay came after carrier handoff — median **26.20 days vs 6.95** — so the first investigation should compare routes and transit times, not tighten every seller's dispatch deadline.
 
 ![Order volume and review score by delivery timing](results/delivery.png)
@@ -89,4 +91,4 @@ Source: **Olist Brazilian E-Commerce Public Dataset**, via Kaggle, distributed u
 
 ---
 
-**Author:** [Nelsan Meher](https://www.linkedin.com/in/nelsan-analyst/) · Data analyst, B.Tech CS 2026 · [GitHub](https://github.com/nelscore)
+**Author:** [Nelsan Meher](https://www.linkedin.com/in/nelsan-analyst/) · Data analyst, B.Tech CS 2026 · [Portfolio](https://nelscore.github.io/) · [GitHub](https://github.com/nelscore)
