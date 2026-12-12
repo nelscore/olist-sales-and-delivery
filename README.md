@@ -1,6 +1,8 @@
 # Olist | Late deliveries and customer reviews
 
-**[Open the interactive Olist dashboard →](https://nelsan-olist-marketplace-observatory.refreshingdate256.chatgpt.site)**
+**[Open the interactive Olist dashboard →](https://nelscore.github.io/work/olist-dashboard.html)**
+
+[![Olist dashboard showing R$13.22M in item sales and 93.2% on-time delivery](https://nelscore.github.io/work/olist-preview.jpg)](https://nelscore.github.io/work/olist-dashboard.html)
 
 Explore monthly sales, compare seller delays and test how many of the 6,534 late orders would need to arrive on time to reach a delivery target.
 
