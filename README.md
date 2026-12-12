@@ -1,5 +1,9 @@
 # Olist | Late deliveries and customer reviews
 
+**[Open the interactive Olist dashboard →](https://nelsan-olist-marketplace-observatory.refreshingdate256.chatgpt.site)**
+
+Explore monthly sales, compare seller delays and test how many of the 6,534 late orders would need to arrive on time to reach a delivery target.
+
 <p>
   <img src="https://img.shields.io/badge/SQL-SQLite%20%7C%20PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="SQL" />
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12" />
