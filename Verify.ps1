@@ -53,8 +53,10 @@ try {
    Compose config --quiet
    $started=$true
    Compose build refresh
-   Compose run --rm refresh
-   Compose run --rm refresh python warehouse/load.py raw
+   $runArgs=@("run","--rm")
+   if($IsLinux){$runArgs+=@("--user","$(id -u):$(id -g)")}
+   Compose @runArgs refresh
+   Compose @runArgs refresh python warehouse/load.py raw
    Compose up -d dashboard
    $uri='http://127.0.0.1:8080'
    for($i=0;$i -lt 10;$i++){
