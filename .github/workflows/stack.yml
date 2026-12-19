@@ -24,7 +24,7 @@ jobs:
           docker compose run --rm refresh
           docker compose run --rm refresh python warehouse/load.py raw
           docker compose up -d dashboard
-          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:8080/data.json -o /tmp/served.json
+          curl --retry 8 --retry-all-errors --retry-delay 2 --max-time 8 -fsS http://127.0.0.1:8080/data.json -o /tmp/served.json
           cmp web/data.json /tmp/served.json
           curl -fsS http://127.0.0.1:8080/ | grep -i 'Olist'
           docker compose ps

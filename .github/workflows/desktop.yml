@@ -2,7 +2,7 @@ name: Power BI Desktop acceptance
 on:
   workflow_dispatch:
   push:
-    paths: ['PowerBI.zip', 'DesktopChecks.dax']
+    paths: ['PowerBI.zip', 'DesktopChecks.dax', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -139,9 +139,12 @@ jobs:
           $problems=@()
           foreach($page in $pages){
            $title=(Get-Content "powerbi/OlistBI.Report/definition/pages/$page/page.json" -Encoding UTF8 -Raw|ConvertFrom-Json).displayName
-           $tab=@(Get-ElementsBI $main)|Where-Object{$_.Current.Name -eq $title -or $_.Current.Name -like "$title Page*"}|Select-Object -First 1
+           $tab=@(Get-ElementsBI $main)|Where-Object{$_.Current.Name -eq $title -or $_.Current.Name -eq "Hidden $title" -or $_.Current.Name -like "$title Page*"}|Select-Object -Last 1
            if($tab -and (Invoke-BI $tab)){
-            Start-Sleep 2
+            Start-Sleep 4
+            $expectedPage = "Page $([int]$page) of 5"
+            $labels = @(Get-ElementsBI $main | ForEach-Object{$_.Current.Name})
+            if($labels -notcontains $expectedPage){throw "Tab mismatch. Expected $expectedPage for $title"}
             Save-BIWindow $main "report-$page"
             @(Get-ElementsBI $main)|ForEach-Object{$_.Current.Name}|Set-Content "$dir\report-$page.txt" -Encoding UTF8
             $problems+=@(Get-ElementsBI $main |Where-Object{
