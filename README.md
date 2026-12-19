@@ -6,6 +6,8 @@
 
 ![Executive view with monthly GMV and service pressure by destination](proof/page-0.png)
 
+**Native validation**  [Windows Desktop run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50450887160) passed [14 of 14 DAX controls](DesktopResults.csv). View the captured [Commerce](Desktop-1.png), [Service](Desktop-2.png) and [SLA scenario](Desktop-3.png) pages. [PostgreSQL container refresh](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50451533902) and [legacy tests](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50451533765) passed.
+
 ## Decision brief
 
 | Eligible delivered purchases | Result |
