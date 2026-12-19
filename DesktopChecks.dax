@@ -1,0 +1,18 @@
+EVALUATE
+VAR Checks = UNION(
+ROW("Check","Orders","Actual",[Orders],"Expected",96470.0,"Tolerance",0.000001),
+ROW("Check","Late orders","Actual",[Late orders],"Expected",6534.0,"Tolerance",0.000001),
+ROW("Check","GMV BRL","Actual",[GMV BRL],"Expected",13220248.93,"Tolerance",0.000001),
+ROW("Check","Freight BRL","Actual",[Freight BRL],"Expected",2198145.9,"Tolerance",0.000001),
+ROW("Check","Paid BRL","Actual",[Paid BRL],"Expected",15421082.849999998,"Tolerance",0.000001),
+ROW("Check","Late rate","Actual",[Late rate],"Expected",0.06773090079817559,"Tolerance",0.000001),
+ROW("Check","Basket BRL","Actual",[Basket BRL],"Expected",137.0400013475692,"Tolerance",0.000001),
+ROW("Check","Review mean","Actual",[Review mean],"Expected",4.156157817109144,"Tolerance",0.000001),
+ROW("Check","Transit days","Actual",[Transit days],"Expected",9.334838062618216,"Tolerance",0.000001),
+ROW("Check","Promise MAE","Actual",[Promise MAE],"Expected",13.314512283611485,"Tolerance",0.000001),
+ROW("Check","SP","Actual",CALCULATE([Orders],Region[state]="SP"),"Expected",40494,"Tolerance",0.000001),
+ROW("Check","Month","Actual",CALCULATE([Prior GMV BRL],'Calendar'[ym]="2018-08"),"Expected",867486.4700000001,"Tolerance",0.000001),
+ROW("Check","Five percent","Actual",[Interventions],"Expected",1711.0,"Tolerance",0.000001),
+ROW("Check","Selector","Actual",[Chosen KPI],"Expected",96470.0,"Tolerance",0.000001))
+RETURN ADDCOLUMNS(Checks,"Result",IF(NOT ISBLANK([Actual]) && ABS([Actual]-[Expected]) <= [Tolerance],"PASS","FAIL"))
+ORDER BY [Check]
