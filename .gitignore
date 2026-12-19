@@ -5,3 +5,7 @@ venv/
 .env
 .DS_Store
 Thumbs.db
+raw/
+powerbi/
+*.inspect.ndjson
+Olist-Refreshed.xlsx

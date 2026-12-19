@@ -1,100 +1,59 @@
-# Olist | Late deliveries and customer reviews
+# Olist | Commerce & Supply Chain Intelligence
 
-**[Open the interactive Olist dashboard →](https://nelscore.github.io/work/olist-dashboard.html)**
+**Where should an operations team investigate late deliveries first?** This historical case study connects merchandise value, customer experience and fulfilment risk across the Brazilian Olist marketplace. Independent portfolio analysis by Nelsan Meher.
 
-[![Olist dashboard showing R$13.22M in item sales and 93.2% on-time delivery](https://nelscore.github.io/work/olist-preview.jpg)](https://nelscore.github.io/work/olist-dashboard.html)
+[Explore the dashboard](https://nelsan-olist-marketplace-observatory.refreshingdate256.chatgpt.site) · [Executive case](CASE.md) · [Management Excel](Olist-Management.xlsx) · [Power BI project](PowerBI.zip) · [Engineering & validation](MODEL.md) · [Interview kit](PORTFOLIO.md)
 
-Explore monthly sales, compare seller delays and test how many of the 6,534 late orders would need to arrive on time to reach a delivery target.
+![Executive view with monthly GMV and service pressure by destination](proof/page-0.png)
 
-<p>
-  <img src="https://img.shields.io/badge/SQL-SQLite%20%7C%20PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="SQL" />
-  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12" />
-  <img src="https://img.shields.io/badge/pandas-2.2-150458?style=flat-square&logo=pandas&logoColor=white" alt="pandas" />
-  <img src="https://img.shields.io/badge/Matplotlib-3.10-11557C?style=flat-square&logo=matplotlib&logoColor=white" alt="Matplotlib" />
-  <img src="https://img.shields.io/badge/Data-CC%20BY--NC--SA%204.0-6B7280?style=flat-square" alt="CC BY-NC-SA 4.0" />
-  <a href="https://github.com/nelscore/olist-sales-and-delivery/actions/workflows/ci.yml"><img src="https://github.com/nelscore/olist-sales-and-delivery/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/License-MIT-334155?style=flat-square" alt="MIT licence" />
-</p>
+## Decision brief
 
-**Portfolio:** [Read the full case study →](https://nelscore.github.io/work/olist.html) · [LinkedIn](https://www.linkedin.com/in/nelsan-analyst/) · [All case studies](https://nelscore.github.io/#work)
-
-> **Decision in 30 seconds.** Of **96,470** delivered orders with both a delivery date and an estimate, **6,534 (6.8%)** missed the promised date. Late orders averaged **2.27/5** vs **4.29/5** for on-time orders. The larger delay came after carrier handoff — median **26.20 days vs 6.95** — so the first investigation should compare routes and transit times, not tighten every seller's dispatch deadline.
-
-![Order volume and review score by delivery timing](results/delivery.png)
-
-## At a glance
-
-| | |
-|---|---|
-| **Question** | Which missed delivery promises should operations investigate first? |
-| **Data** | 99,441 marketplace orders · 96,470 delivered with both dates · 5 source tables |
-| **Tools** | SQL (SQLite, PostgreSQL views) · Python 3.12 · pandas · Matplotlib |
-| **Output** | Delivery summary · seller queue · stage medians · monthly/category totals · chart |
-| **Timeline** | December 2026 rebuild |
-| **Status** | Maintained — output tests + CI |
-
-## The decision
-
-Start with the seller associated with **172 late orders out of 1,772 eligible deliveries (9.7%)**. It has the highest late-order count among sellers with at least **50 eligible deliveries**. Ranking by count puts the largest customer impact first; the minimum volume keeps very small samples out of rate comparisons.
-
-A multi-seller order can appear under several sellers, so seller counts cannot be summed into a marketplace total. Before changing a seller policy, inspect handoff and carrier transit times for those orders and compare similar routes. The marketplace delivery date describes the whole order; these results alone cannot assign responsibility or estimate the effect of accelerating delivery.
-
-## Where the time goes
-
-Across the marketplace, median purchase-to-carrier time was **3.50 days** for late orders and **2.15** for on-time orders. The larger gap came after handoff: median carrier-to-customer time was **26.20 vs 6.95 days**. That makes route and transit-time comparisons a better first investigation than tightening every seller's dispatch deadline. Route mix and the promised delivery window can affect both groups.
-
-This comparison uses **96,281 orders** with complete, chronological timestamps. The remaining **189** still count in the overall delivery metric. Each stage has its own median; adding them would not give the median end-to-end journey. See [`delivery_stages.csv`](results/delivery_stages.csv).
-
-## How I validated it
-
-| Check | Result |
+| Eligible delivered purchases | Result |
 |---|---:|
-| Orders marked delivered with both dates | 96,470 |
-| Late orders | 6,534 (6.8%) |
-| Orders with complete chronological stage timestamps | 96,281 |
-| Late / on-time review coverage | 6,381 / 89,443 reviewed |
-| Monthly vs category merchandise totals | reconcile to the same total |
-| Output tests | `python -m unittest discover -s tests -v` |
+| Purchase window | 15 Sep 2016 – 29 Aug 2018 |
+| Eligible / all orders | 96,470 / 99,441 |
+| Distinct observed buyers | 93,350 |
+| Item GMV | R$13,220,248.93 |
+| Billed freight | R$2,198,145.90 |
+| Recorded payments | R$15,421,082.85 |
+| Orders after promised date | 6,534 (6.77%) |
+| Review mean, late / on time | 2.27 / 4.29 |
 
-The SQL views define the calendar-day deadline, order grain and seller eligibility. Reviews are averaged per order before comparing orders; unreviewed orders stay in the denominator. The source manifest records row counts and SHA-256 checksums.
+Start with the São Paulo → Rio de Janeiro lane. Among 8,048 single-seller deliveries, 1,147 missed their promise. Audit handoff scans, transit and promised lead times before changing carrier contracts. The risk model overpredicted late deliveries in the holdout. Keep it in evaluation.
 
-## Repository map
+## Explore
 
-| Path | Contents |
-|---|---|
-| [`analysis.sql`](analysis.sql) | SQLite/PostgreSQL-compatible views for delivery, reviews, seller queue and sales |
-| [`analyze.py`](analyze.py) | Loads five tables, runs the SQL, reconciles totals, writes results and the chart |
-| [`results/`](results/) | Published aggregates, source manifest and figure |
-| [`tests/`](tests/) | Output checks used by CI |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | GitHub Actions test run |
+- Choose a destination on Geography to open the executive view. Change the trend metric and year. Sales, supply chain and scenarios share that selection. Other panels explicitly identify full-history data.
+- Inspect customer cohorts, delay mentions, seller scorecards, category benchmarks, route comparisons, risk calibration and payment exceptions. Try a 5% late-rate target under limited contact capacity.
+- Extract **PowerBI.zip** together and open **powerbi/OlistBI.pbip** in recent Windows Power BI Desktop. Refresh the embedded snapshot. Use Commerce for dynamic measures, Service for destination comparisons and SLA scenario for the maximum late percentage. Single-select a target or the default is 5%. The SP demo role filters Region. Test via View as before sharing. [DAX controls](DesktopChecks.dax) compare against SQL-derived aggregates.
+- Open **Olist-Management.xlsx**. Select a state in Control C5 and change C18:C20. Portfolio checks and the trend remain national. See the StateTrade PivotTable on Pivot. [Workbook preview](proof/excel.png).
+- [Original study](CLASSIC.md) · [Archived dashboard](web/classic/index.html) · [Risk](proof/page-7.png) · [Customers](proof/page-2.png) · [Operations](proof/page-3.png) · [Scenario](proof/page-8.png).
 
-## Reproduce
+## Run locally
 
-Download and unzip the [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce). Keep the original CSV filenames. This rebuild uses five tables and runs locally with Python 3.12 and SQLite.
+Serve the bundled snapshot with `python -m http.server 8080 --directory web`. Open http://localhost:8080/. No sign-in, API keys or external chart services required.
+
+For a full refresh use Python 3.12, curl and a **dedicated PostgreSQL 16 database**. The loader replaces project tables inside ob_stage, ob_dw and ob_mart. Use a clean database without other tables. Set DATABASE_URL via your shell or secret manager.
 
 ```sh
-python -m pip install -r requirements.txt
-python analyze.py /path/to/unzipped-olist
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r platform.txt
+sh refresh.sh --rebuild
+python warehouse/load.py raw
+python warehouse/verify.py
+python -m pip install -r requirements.txt playwright
+python -m playwright install chromium
+python bi/browser_test.py
 python -m unittest discover -s tests -v
 ```
 
-The script checks join keys, reconciles order counts and merchandise totals, and regenerates every file in `results`. The repository contains aggregate results, SQL and a generated figure. The earlier Power BI report and PostgreSQL queries were unavailable for this rebuild; the current pipeline is intentionally reproducible from the raw CSVs.
+The downloader accepts matching CSVs already in raw/. If Kaggle prompts for login, download the credited snapshot manually and extract the nine files there. A changed input needs review of the checksums, fixed historical assertions and downstream controls. Use `sh refresh.sh` for unchanged SQL. Use --rebuild after model edits. The refresh exports the web data, reports, benchmark, project and DAX controls. Workbook distribution is separate. For Excel on Windows use `powershell -File bi/Refresh.ps1` from the root to create a refreshed copy using [Power Query](bi/Periods.pq). The optional workbook generator requires the authoring runtime @oai/artifact-tool 2.8.263.
 
-## Limitations and next steps
+For Compose, set DB_PASSWORD to a URL-safe local password. Run `docker compose run --rm refresh`, then `docker compose up -d dashboard`. The refresh service mounts the repository. Generated raw files remain ignored. The GitHub commerce workflow uses a PostgreSQL service container, validates a fresh download and publishes an artifact. Production publication is separate.
 
-- The delivery date is order-level; it does not identify which seller or carrier caused a delay.
-- The analysis is descriptive. It does not estimate the causal effect of faster handoff or a different carrier.
-- Review scores are missing for some orders; they remain in the delivery denominator and are excluded from the average.
-- Next: add route-level comparisons, carrier handoff benchmarks and a seller-level pilot with a holdout group.
+## Sources & scope
 
-## Maintenance
+[Olist, Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) · [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). [Row counts & SHA-256 hashes](proof/inputs.json). Modifications include normalization, aggregation, enrichment and statistical analysis. Derived data and related data visualizations retain those attribution, non-commercial and share-alike terms. MIT covers project code only. Raw reviews and customer-level records stay out of the repository.
 
-See [`CHANGELOG.md`](CHANGELOG.md) for the dated history: initial documentation in **December 2026**, order-level rebuild and reconciled results, then the test/CI and chart refresh.
-
-## Data and licence
-
-Source: **Olist Brazilian E-Commerce Public Dataset**, via Kaggle, distributed under **CC BY-NC-SA 4.0**. The raw data is not redistributed here; the published aggregates are derived from it and follow the same terms. Code is released under the [MIT licence](LICENSE).
-
----
-
-**Author:** [Nelsan Meher](https://www.linkedin.com/in/nelsan-analyst/) · Data analyst, B.Tech CS 2026 · [Portfolio](https://nelscore.github.io/) · [GitHub](https://github.com/nelscore)
+Historical sample. Partial months, missing coordinates and incomplete delivery outcomes limit inference. No actual marketplace revenue, margin, operating cost or intervention benefit is known. The original results and SQLite pipeline remain available for comparison. Use warehouse/model.sql for current PostgreSQL reporting.
