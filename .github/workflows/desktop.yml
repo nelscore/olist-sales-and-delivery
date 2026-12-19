@@ -139,9 +139,12 @@ jobs:
           $problems=@()
           foreach($page in $pages){
            $title=(Get-Content "powerbi/OlistBI.Report/definition/pages/$page/page.json" -Encoding UTF8 -Raw|ConvertFrom-Json).displayName
-           $tab=@(Get-ElementsBI $main)|Where-Object{$_.Current.Name -eq $title -or $_.Current.Name -like "$title Page*"}|Select-Object -First 1
+           $tab=@(Get-ElementsBI $main)|Where-Object{$_.Current.Name -eq $title -or $_.Current.Name -eq "Hidden $title" -or $_.Current.Name -like "$title Page*"}|Select-Object -Last 1
            if($tab -and (Invoke-BI $tab)){
-            Start-Sleep 2
+            Start-Sleep 4
+            $expectedPage = "Page $([int]$page) of 5"
+            $labels = @(Get-ElementsBI $main | ForEach-Object{$_.Current.Name})
+            if($labels -notcontains $expectedPage){throw "Tab mismatch. Expected $expectedPage for $title"}
             Save-BIWindow $main "report-$page"
             @(Get-ElementsBI $main)|ForEach-Object{$_.Current.Name}|Set-Content "$dir\report-$page.txt" -Encoding UTF8
             $problems+=@(Get-ElementsBI $main |Where-Object{
@@ -200,8 +203,8 @@ jobs:
           if($LASTEXITCODE){throw 'Native DAX checks did not pass'}
           if($problems.Count){$problems | Write-Host;throw 'Visible report warnings detected'}
           $distinct=@(Get-ChildItem "$dir\report-*.png"|Get-FileHash|Select-Object -ExpandProperty Hash -Unique)
-          if($distinct.Count -ne 3){throw 'Expected three distinct page images'}
-          if($seen -ne 3){throw 'Page captures incomplete.'}
+          if($distinct.Count -ne 5){throw 'Expected five distinct page images'}
+          if($seen -ne 5){throw 'Page captures incomplete.'}
       - name: Preserve report-window evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -554,54 +554,120 @@ function draw() {
         "All destinations in the chosen year. Select a state to open its executive summary.",
         regionTable(),
       );
-  if (i === 7)
+  if (i === 7) {
+    const h = R.handoff,
+      w = R.rolling,
+      v = w.test,
+      labels = {
+        constant: "Historical rate",
+        recent: "Last 28 days",
+        remaining: "Days left",
+        rule_shift: "Days left · adjusted",
+        boost: "Boosting",
+        shifted: "Boosting · adjusted",
+        expanding: "Historical rate",
+        logit: "Logistic",
+        adjusted: "Logistic · prior shift",
+        centered: "Logistic · centred",
+        damped: "Logistic · damped",
+      };
+    const scores = (a) =>
+      table(
+        "Approach|Brier ↓|AUC ↑|Avg precision ↑|Mean forecast",
+        Object.entries(a)
+          .sort((a, b) => a[1].brier - b[1].brier)
+          .map(([k, x]) => [
+            labels[k],
+            x.brier.toFixed(5),
+            x.auc.toFixed(3),
+            x.ap.toFixed(3),
+            pct(x.mean),
+          ]),
+      );
+    const deciles = (a) =>
+      table(
+        "Decile|Orders|Predicted|Observed|Late",
+        a.map((b, j) => [j + 1, n(b.n), pct(b.pred), pct(b.actual), b.late]),
+      );
+    const folds = h.folds.slice(-3),
+      a = h.scores.shifted;
     out =
       note(
-        "<b>Hold deployment.</b> Ranking identifies some concentration, but the model overestimates risk. Keep the constant baseline for probability comparisons.",
+        "<b>Decision · pilot only.</b> The adjusted deadline rule gave the lowest Brier score. Boosting ranked cases better than that rule. Neither result establishes savings or future performance.",
       ) +
       cards(
-        ["Test orders", n(R.test), "Jun–Aug 2018"],
-        ["ROC AUC", R.auc.toFixed(3), "Average precision " + R.ap.toFixed(3)],
+        ["Carrier handoffs", n(h.n), "Jun–Aug 2018 · " + h.late + " late"],
         [
-          "Brier score",
-          R.brier.toFixed(4),
-          "Baseline " + R.baseline.toFixed(4),
+          "Adjusted boosting",
+          a.brier.toFixed(5),
+          "28-day rate " + h.scores.recent.brier.toFixed(5),
         ],
-        ["Top decile recall", pct(R.capture), "Late orders captured"],
+        ["ROC AUC", a.auc.toFixed(3), "Average precision " + a.ap.toFixed(3)],
+        [
+          "Top decile recall",
+          pct(h.capture),
+          h.bands[0].late + " of " + h.late + " late cases",
+        ],
+      ) +
+      panel(
+        "At carrier handoff",
+        "Only parcels handed over before arrival and by the promised date. The model uses elapsed time and remaining days. Adjusted estimates use prior odds from deadlines in the previous 28 days.",
+        scores(h.scores),
       ) +
       grid(
         panel(
-          "Risk calibration",
-          "Sorted by predicted probability, highest first.",
+          "Monthly comparison",
+          "Brier score · lower is better. Each model refits on prior expired promises.",
           table(
-            "Decile|Orders|Predicted|Observed|Late",
-            R.bands.map((x, j) => [
-              j + 1,
+            "Month|Orders|Late|28 days|Rule¹|Boost¹",
+            folds.map((x) => [
+              x.month,
               n(x.n),
-              pct(x.pred),
-              pct(x.actual),
               x.late,
+              ...["recent", "rule_shift", "shifted"].map((k) =>
+                x.scores[k].brier.toFixed(5),
+              ),
             ]),
-          ),
+          ) +
+            "<p>¹ Adjusted for recent prevalence. These months were previously inspected.</p>",
         ),
         panel(
-          "Purchase-time experiment",
-          "Gradient boosting trained on " +
-            n(R.train) +
-            " purchases before April 2018 with delivery recorded before June. April and May form a gap. Only completed orders qualify. Right censoring may depress the final months.",
-          "<h2>Base rate shifted</h2>" +
-            bars(
-              [
-                { x: "Train", v: R.rate },
-                { x: "Test", v: R.actual },
-              ],
-              "x",
-              "v",
-              pct,
-            ) +
-            "<p>Inputs include promised days, weekday, destination, cart value, freight, quantity, seller count and distance. Recalibrate on a new validation window before any operational pilot.</p>",
+          "Uncertainty",
+          "Paired 95% bootstrap interval for improvement over the 28-day baseline, resampling handoff weeks.",
+          "<h2>" +
+            h.ci.recent.map((z) => z.toFixed(5)).join(" to ") +
+            "</h2><p>Zero falls inside this interval. Keep prospective alerts disabled until a new time window confirms improvement.</p>",
         ),
+      ) +
+      panel(
+        "Where predictions drift",
+        "Adjusted boosting · highest score first. Inspect the gap between predicted and observed late shares.",
+        deciles(h.bands),
+      ) +
+      panel(
+        "At checkout",
+        "Separate population · " +
+          n(v.n) +
+          " purchases in June–August 2018. January–April validation selected logistic regression. Its ranking improved, while its probabilities still trail the recent-rate baseline.",
+        scores(v.scores) +
+          "<details><summary>Original frozen model and checkout calibration</summary><p>Original gradient boosting AUC " +
+          R.auc.toFixed(3) +
+          ", Brier " +
+          R.brier.toFixed(5) +
+          " versus constant " +
+          R.baseline.toFixed(5) +
+          ". Top decile recall " +
+          pct(R.capture) +
+          " versus " +
+          pct(v.capture) +
+          " for rolling logistic regression.</p>" +
+          deciles(v.bands) +
+          "</details>",
+      ) +
+      note(
+        "All results use historical completed deliveries. Timing, selection and end-of-sample censoring affect these estimates. The two decision points have different eligible populations.",
       );
+  }
   if (i === 8)
     out =
       grid(

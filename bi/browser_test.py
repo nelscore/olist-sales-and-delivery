@@ -47,6 +47,10 @@ with sync_playwright() as w:
                 p.click("button[data-s=SP]")
                 p.wait_for_selector("#metric")
                 p.click("#reset")
+            if i == 7:
+                assert "18,808" in body and "0.02851" in body and "0.02777" in body
+                p.click("summary")
+                assert "0.04386" in p.inner_text("#app")
             if i == 8:
                 p.locator("input").first.press("End")
                 assert "Within assumed" in p.inner_text("#calc")

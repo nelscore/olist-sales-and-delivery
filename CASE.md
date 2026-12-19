@@ -28,3 +28,7 @@ At most 4,823 late orders would meet a 5% ceiling on 96,470 purchases. Closing t
 ## Pilot design
 
 First collect prospective order snapshots and intervention costs. Randomize eligible shipments within comparable lane and promise bands to standard handling or extra scan follow-up. Predefine late share as primary outcome and monitor billed versus actual cost, damage, cancellations, promise extensions and satisfaction. Wait for outcome maturity and estimate uncertainty by shipment cluster. Scale only after establishing incremental benefit and cost.
+
+## Update on prediction timing
+
+[Backtests at checkout and handoff](BACKTEST.md) show a ranking improvement at checkout and a lower Brier score than the recent-rate baseline for adjusted boosting at handoff. An adjusted days-left rule gave the lowest handoff loss. Use it as the first comparison in a future pilot. The week-level uncertainty intervals include zero.

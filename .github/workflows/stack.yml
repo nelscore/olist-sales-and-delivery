@@ -1,0 +1,56 @@
+name: Compose and Excel acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      DB_PASSWORD: ephemeral_olist_local_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, load twice and serve verified historical data
+        run: |
+          set -eu
+          docker compose config --quiet
+          docker compose build refresh
+          docker compose run --rm refresh
+          docker compose run --rm refresh python warehouse/load.py raw
+          docker compose up -d dashboard
+          curl --retry 8 --retry-all-errors --retry-delay 2 --max-time 8 -fsS http://127.0.0.1:8080/data.json -o /tmp/served.json
+          cmp web/data.json /tmp/served.json
+          curl -fsS http://127.0.0.1:8080/ | grep -i 'Olist'
+          docker compose ps
+      - if: always()
+        run: docker compose down -v
+  excel:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Excel installation and verify if present
+        shell: powershell
+        run: |
+          if(![type]::GetTypeFromProgID('Excel.Application')){
+            Write-Host '::warning::Excel Desktop unavailable. Native Excel acceptance skipped.'
+            'Excel Desktop unavailable. Refresh and PivotChart unverified.' | Out-File $env:GITHUB_STEP_SUMMARY -Append
+            exit 0
+          }
+          & ./bi/Refresh.ps1
+          Get-Content ExcelEvidence.json
+      - if: hashFiles('ExcelEvidence.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: excel-proof
+          path: |
+            ExcelEvidence.json
+            Olist-Refreshed.xlsx

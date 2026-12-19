@@ -1,35 +1,51 @@
-# Run from project root in Windows PowerShell with desktop Excel installed.
-$ErrorActionPreference = 'Stop'
-$xl = New-Object -ComObject Excel.Application
-$xl.DisplayAlerts = $false
+# Windows PowerShell, licensed Excel Desktop. Regenerate a disposable copy.
+$ErrorActionPreference='Stop'
+Set-Location (Split-Path $PSScriptRoot -Parent)
+$out=Join-Path $pwd 'Olist-Refreshed.xlsx'
+if(Test-Path $out){throw "Move the previous $out before running again."}
+$xl=New-Object -ComObject Excel.Application
+$xl.DisplayAlerts=$false
 try {
-  $book = $xl.Workbooks.Open((Resolve-Path Olist-Management.xlsx).Path)
-  $src = (Resolve-Path reports/periods.csv).Path
-  $m = Get-Content bi/Periods.pq -Raw
-  $book.Queries.Add('StatePeriod', $m.Replace('__CSV__',$src)) | Out-Null
-  $s = $book.Worksheets.Item('Source')
-  $feed = $book.Worksheets.Add()
-  $feed.Name = 'Query'
-  $conn = 'OLEDB;Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location=StatePeriod;Extended Properties=""'
-  $tbl = $feed.ListObjects.Add(0,$conn,$true,1,$feed.Range('A1'))
+  $book=$xl.Workbooks.Open((Resolve-Path Olist-Management.xlsx).Path)
+  $src=(Resolve-Path reports/periods.csv).Path
+  $m=(Get-Content bi/Periods.pq -Raw).Replace('__CSV__',$src)
+  $book.Queries.Add('StatePeriod',$m) | Out-Null
+  $feed=$book.Worksheets.Add()
+  $feed.Name='Query'
+  $conn='OLEDB;Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location=StatePeriod;Extended Properties=""'
+  $tbl=$feed.ListObjects.Add(0,$conn,[Type]::Missing,1,$feed.Range('A1'))
   $qt=$tbl.QueryTable
   $qt.CommandType=2
   $qt.CommandText='SELECT * FROM [StatePeriod]'
-  $qt.Refresh($false) | Out-Null
-  if($tbl.ListRows.Count -ne 556){throw 'Snapshot shape changed. Rebuild and reconcile first.'}
-  $s.Range('B6:J561').Value2=$tbl.DataBodyRange.Value2
-  $pt=$book.Worksheets.Item('Pivot').PivotTables(1)
-  $pt.RefreshTable() | Out-Null
-  $book.Worksheets.Item("Pivot").Activate()
-  $pt.TableRange1.Select() | Out-Null
-  $chart=$book.Charts.Add()
-  $chart.SetSourceData($pt.TableRange1)
-  $chart.ChartType=51
-  if(!$chart.PivotLayout){throw 'Expected a native PivotChart'}
-  $chart.Name='State PivotChart'
+  if(!$qt.Refresh($false)){throw 'Power Query refresh cancelled'}
+  $xl.CalculateUntilAsyncQueriesDone()
+  if($tbl.ListRows.Count -ne 556 -or $tbl.ListColumns.Count -ne 9){throw 'Expected 556 x 9'}
+  $source=$book.Worksheets.Item('Source')
+  $source.Range('B6:J561').Value2=$tbl.DataBodyRange.Value2
+  $pivot=$book.Worksheets.Item('Pivot')
+  $pt=$pivot.PivotTables(1)
+  if(!$pt.RefreshTable()){throw 'Pivot refresh failed'}
+  $sheet=$book.Worksheets.Add()
+  $sheet.Name='State GMV'
+  $shape=$pt.PivotCache().CreatePivotChart($sheet.Name,51,20,20,850,395)
+  $chart=$shape.Chart
+  $linked=$chart.PivotLayout.PivotTable
+  if(!$linked){throw 'Expected native PivotChart'}
+  if(!$linked.RowFields().Count){$linked.PivotFields('State').Orientation=1}
+  if(!$linked.DataFields().Count){$linked.AddDataField($linked.PivotFields('GMV'),'GMV BRL',-4157)|Out-Null}
+  $chart.HasTitle=$true
+  $chart.ChartTitle.Text='Brazil / state performance'
   $xl.CalculateFull()
-  if($book.Worksheets.Item('Control').Range('H18:H22').Value2 -contains 'FAIL'){throw 'Control mismatch'}
-  $book.SaveAs((Join-Path $pwd 'Olist-Refreshed.xlsx'),51)
+  $control=$book.Worksheets.Item('Control')
+  foreach($j in 18..22){if($control.Range("H$j").Value2 -ne 'PASS'){throw "KPI mismatch H$j"}}
+  $control.Activate()
+  $book.SaveAs($out,51)
+  $book.Close($false)
+  $book=$xl.Workbooks.Open($out,0,$true)
+  $chart=$book.Worksheets.Item('State GMV').ChartObjects(1).Chart
+  if(!$chart.PivotLayout.PivotTable -or $chart.SeriesCollection().Count -lt 1){throw 'Saved PivotChart missing'}
+  if($book.Queries.Count -lt 1 -or $book.Worksheets.Item('Query').ListObjects(1).ListRows.Count -ne 556){throw 'Saved query missing'}
+  [ordered]@{excel=$xl.Version;rows=556;controls=5;pivot=$chart.PivotLayout.PivotTable.Name;series=$chart.SeriesCollection().Count;sha256=(Get-FileHash $out).Hash}|ConvertTo-Json|Set-Content -Encoding UTF8 'ExcelEvidence.json'
 } finally {
   if($book){$book.Close($false)}
   $xl.Quit()

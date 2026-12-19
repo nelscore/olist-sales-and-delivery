@@ -174,6 +174,15 @@ out["risk"] = dict(
         for g in groups
     ],
 )
+from rolling import evaluate, at_handoff
+
+out["risk"]["rolling"] = evaluate(data)
+handoffs = pd.DataFrame(
+    rows("""select purchased,handoff,arrived,promise,late,state,origin,km,gmv::float,freight::float,units,sellers
+from d join (select order_key,max(km) km,case when count(*)=1 then max(origin) else 'Multiple' end origin from l group by 1) f using(order_key)
+where purchased<=handoff and handoff<arrived and handoff::date<=promise order by handoff,order_id""")
+)
+out["risk"]["handoff"] = at_handoff(handoffs)
 save("proof/risk.json", out["risk"])
 out["sources"] = json.loads(Path("proof/inputs.json").read_text())
 out["sellers"] = [x for x in out["sellers"] if x["n"] >= 50 or x["share"] <= 0.81]
