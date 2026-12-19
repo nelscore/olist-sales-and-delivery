@@ -6,7 +6,7 @@
 
 ![Executive view with monthly GMV and service pressure by destination](proof/page-0.png)
 
-**Native validation**  [Windows Desktop run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50450887160) passed [14 of 14 DAX controls](DesktopResults.csv). View the captured [Commerce](Desktop-1.png), [Service](Desktop-2.png) and [SLA scenario](Desktop-3.png) pages. [PostgreSQL container refresh](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50451533902) and [legacy tests](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50451533765) passed.
+**Native validation**  [Windows Desktop run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50473669906) passed [14 of 14 DAX controls](DesktopResults.csv). View the captured [Commerce](Desktop-1.png), [Service](Desktop-2.png) [SLA scenario](Desktop-3.png), [Destination detail](Desktop-4.png) and [Lane tooltip](Desktop-5.png) pages. [Docker Compose run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50474252157) verified the full stack on Ubuntu. [PostgreSQL container refresh](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50474252049) and [legacy tests](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50474252090) passed.
 
 ## Decision brief
 
@@ -21,13 +21,13 @@
 | Orders after promised date | 6,534 (6.77%) |
 | Review mean, late / on time | 2.27 / 4.29 |
 
-Start with the São Paulo → Rio de Janeiro lane. Among 8,048 single-seller deliveries, 1,147 missed their promise. Audit handoff scans, transit and promised lead times before changing carrier contracts. The risk model overpredicted late deliveries in the holdout. Keep it in evaluation.
+Start with the São Paulo → Rio de Janeiro lane. Among 8,048 single-seller deliveries, 1,147 missed their promise. Audit handoff scans, transit and promised lead times before changing carrier contracts. [Two decision points](BACKTEST.md) were evaluated retrospectively. The checkout model overpredicted. On 18,808 eligible handoffs, adjusted boosting beat the recent-rate baseline on Brier loss (0.02851 vs 0.03031). The adjusted deadline rule led at 0.02777. Uncertainty supports further testing before operational use.
 
 ## Explore
 
 - Choose a destination on Geography to open the executive view. Change the trend metric and year. Sales, supply chain and scenarios share that selection. Other panels explicitly identify full-history data.
 - Inspect customer cohorts, delay mentions, seller scorecards, category benchmarks, route comparisons, risk calibration and payment exceptions. Try a 5% late-rate target under limited contact capacity.
-- Extract **PowerBI.zip** together and open **powerbi/OlistBI.pbip** in recent Windows Power BI Desktop. Refresh the embedded snapshot. Use Commerce for dynamic measures, Service for destination comparisons and SLA scenario for the maximum late percentage. Single-select a target or the default is 5%. The SP demo role filters Region. Test via View as before sharing. [DAX controls](DesktopChecks.dax) compare against SQL-derived aggregates.
+- Extract **PowerBI.zip** together and open **powerbi/OlistBI.pbip** in recent Windows Power BI Desktop. Refresh the embedded snapshot. Use Commerce for dynamic measures, Service for destination comparisons and SLA scenario for the maximum late percentage. Single-select a target or the default is 5%. Right-click a state on Service to drill through to Destination detail. Use the Axis field parameter to switch breakdown, hover on Service for Lane tooltip and use the bookmark navigator to move between views. The colour measure uses the current page context and defaults to a 5% ceiling. The SP demo role filters Region. Test via View as before sharing. [DAX controls](DesktopChecks.dax) compare against SQL-derived aggregates.
 - Open **Olist-Management.xlsx**. Select a state in Control C5 and change C18:C20. Portfolio checks and the trend remain national. See the StateTrade PivotTable on Pivot. [Workbook preview](proof/excel.png).
 - [Original study](CLASSIC.md) · [Archived dashboard](web/classic/index.html) · [Risk](proof/page-7.png) · [Customers](proof/page-2.png) · [Operations](proof/page-3.png) · [Scenario](proof/page-8.png).
 
@@ -50,7 +50,7 @@ python bi/browser_test.py
 python -m unittest discover -s tests -v
 ```
 
-The downloader accepts matching CSVs already in raw/. If Kaggle prompts for login, download the credited snapshot manually and extract the nine files there. A changed input needs review of the checksums, fixed historical assertions and downstream controls. Use `sh refresh.sh` for unchanged SQL. Use --rebuild after model edits. The refresh exports the web data, reports, benchmark, project and DAX controls. Workbook distribution is separate. For Excel on Windows use `powershell -File bi/Refresh.ps1` from the root to create a refreshed copy using [Power Query](bi/Periods.pq). The optional workbook generator requires the authoring runtime @oai/artifact-tool 2.8.263.
+The downloader accepts matching CSVs already in raw/. If Kaggle prompts for login, download the credited snapshot manually and extract the nine files there. A changed input needs review of the checksums, fixed historical assertions and downstream controls. Use `sh refresh.sh` for unchanged SQL. Use --rebuild after model edits. The refresh exports the web data, reports, benchmark, project and DAX controls. Workbook distribution is separate. For Excel on Windows use `powershell -File bi/Refresh.ps1` from the root to create a refreshed copy using [Power Query](bi/Periods.pq). Excel Desktop was unavailable on the hosted runner. Power Query refresh and PivotChart execution in Excel remain unverified. The script checks the saved chart and writes ExcelEvidence.json only after a successful refresh. The optional workbook generator requires the authoring runtime @oai/artifact-tool 2.8.263.
 
 For Compose, set DB_PASSWORD to a URL-safe local password. Run `docker compose run --rm refresh`, then `docker compose up -d dashboard`. The refresh service mounts the repository. Generated raw files remain ignored. The GitHub commerce workflow uses a PostgreSQL service container, validates a fresh download and publishes an artifact. Production publication is separate.
 
