@@ -26,8 +26,10 @@ try {
   $reference=$source.Range('B6:J561').Value2
   foreach($i in 1..556){
     foreach($j in 1..9){
-      if($j -le 2){$ok=([string]$cells[$i,$j] -ceq [string]$reference[$i,$j])}
-      else{$ok=($null -ne $cells[$i,$j] -and [Math]::Abs([double]$cells[$i,$j]-[double]$reference[$i,$j]) -lt 0.000001)}
+      $actual=$cells[$i,$j]
+      $expected=$reference[$i,$j]
+      if($j -le 2){$ok=([string]$actual -ceq [string]$expected)}
+      else{$ok=($null -ne $actual -and [Math]::Abs([double]$actual - [double]$expected) -lt 0.000001)}
       if(!$ok){throw "Power Query differs from workbook row $i column $j"}
     }
   }
