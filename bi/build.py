@@ -98,7 +98,7 @@ def field(s):
                         m["name"]
                         for a in tables
                         if a["name"] == t
-                        for m in a["measures"]
+                        for m in a.get("measures", [])
                     }
                 )
                 else "Column"
@@ -240,12 +240,260 @@ for j, (title, axis, fil, y, cols) in enumerate(
             (16, 455, 180, 245),
             Values=["Indicator.label" if j == 1 else "Target.pct"],
         )
+
+
+# Two alternative axes on the comparison chart. A composite key links the
+# displayed name to the fully qualified field required by Desktop.
+def parameter_column(label, ordinal, dtype, **kw):
+    return dict(
+        type="calculatedTableColumn",
+        name=label,
+        dataType=dtype,
+        isNameInferred=False,
+        sourceColumn=f"[Value{ordinal}]",
+        summarizeBy="none",
+        **kw,
+    )
+
+
+tables.append(
+    dict(
+        name="Breakdown",
+        columns=[
+            parameter_column(
+                "Axis",
+                1,
+                "string",
+                sortByColumn="Sort",
+                relatedColumnDetails={
+                    "groupByColumns": [{"groupingColumn": "Axis Fields"}]
+                },
+            ),
+            parameter_column(
+                "Axis Fields",
+                2,
+                "string",
+                isHidden=True,
+                sortByColumn="Sort",
+                extendedProperties=[
+                    dict(
+                        type="json",
+                        name="ParameterMetadata",
+                        value={"version": 3, "kind": 2},
+                    )
+                ],
+            ),
+            parameter_column("Sort", 3, "int64", isHidden=True),
+        ],
+        partitions=[
+            dict(
+                name="Breakdown",
+                mode="import",
+                source=dict(
+                    type="calculated",
+                    expression="""{("Destination",NAMEOF('Region'[state]),0),("Purchase month",NAMEOF('Calendar'[ym]),1)}""",
+                ),
+            )
+        ],
+    )
+)
+tables[0]["measures"].append(
+    dict(
+        name="SLA colour",
+        expression='IF([Late rate]>DIVIDE(SELECTEDVALUE(Target[pct],5),100),"#B84924","#00766C")',
+    )
+)
+
+
+def lit(v):
+    return {"expr": {"Literal": {"Value": "'" + v + "'"}}}
+
+
+def config(**kw):
+    return [{"properties": kw}]
+
+
+def get_visual(page, i):
+    return r / "pages" / uid(page) / "visuals" / uid(10 * page + i) / "visual.json"
+
+
+def read(p):
+    return json.loads((root / p).read_text())
+
+
+def title_style(v, label):
+    v.setdefault("visualContainerObjects", {})["title"] = config(
+        show={"expr": {"Literal": {"Value": "true"}}}, text=lit(label)
+    )
+
+
+# Standard, visible drill-through page with a bound destination filter.
+j = 4
+path = r / "pages" / uid(j)
+
+
+def bound_page(j, label, kind, w, h):
+    state = field("Region.state")["field"]
+    binding = dict(
+        name=uid(800 + j),
+        type=kind,
+        parameters=[dict(name=uid(700 + j), boundFilter=uid(600 + j), fieldExpr=state)],
+    )
+    write(
+        r / "pages" / uid(j) / "page.json",
+        meta(
+            "page",
+            name=uid(j),
+            displayName=label,
+            displayOption="FitToPage",
+            type=kind,
+            height=h,
+            width=w,
+            pageBinding=binding,
+            filterConfig=dict(
+                filters=[
+                    dict(
+                        name=uid(600 + j),
+                        field=state,
+                        type="Categorical",
+                        howCreated="Drillthrough",
+                    )
+                ]
+            ),
+            **({"visibility": "HiddenInViewMode"} if j == 5 else {}),
+        ),
+    )
+
+
+bound_page(4, "Destination detail", "Drillthrough", 1280, 720)
+visual(1, "slicer", (12, 14, 185, 335), Values=["Region.state"])
+visual(
+    2,
+    "clusteredColumnChart",
+    (215, 14, 1052, 331),
+    Category=["Region.state", "Calendar.ym"],
+    Y=["Trade.GMV BRL"],
+)
+visual(
+    3,
+    "tableEx",
+    (215, 359, 1052, 348),
+    Values=[
+        "Calendar.ym",
+        "Trade.Orders",
+        "Trade.Late rate",
+        "Trade.Review mean",
+        "Trade.Transit days",
+        "Trade.GMV BRL",
+    ],
+)
+visual(4, "slicer", (12, 365, 185, 280), Values=["Breakdown.Axis"])
+v = read(get_visual(4, 2))
+v["visual"]["query"]["queryState"]["Category"]["fieldParameters"] = [
+    {"parameterExpr": field("Breakdown.Axis")["field"], "index": 0, "length": 2}
+]
+title_style(v["visual"], "Item GMV  /  choose a breakdown")
+write(get_visual(4, 2), v)
+j = 5
+path = r / "pages" / uid(j)
+bound_page(5, "Lane tooltip", "Tooltip", 480, 245)
+visual(
+    1,
+    "tableEx",
+    (5, 6, 470, 232),
+    Values=[
+        "Region.state",
+        "Trade.Orders",
+        "Trade.Late rate",
+        "Trade.Transit days",
+        "Trade.Review mean",
+    ],
+)
+for page, label in enumerate(
+    [
+        "Commercial trend  /  selected KPI",
+        "Late share  /  right-click a state for details",
+        "Orders to recover  /  selected SLA",
+    ],
+    1,
+):
+    p = get_visual(page, 2)
+    v = read(p)
+    chart = v["visual"]
+    title_style(chart, label)
+    if page in (2, 3):
+        chart["visualContainerObjects"]["visualTooltip"] = config(
+            type=lit("ReportPage"), section=lit(uid(5))
+        )
+        chart["objects"] = {
+            "dataPoint": [
+                {
+                    "properties": {
+                        "fill": {
+                            "solid": {
+                                "color": {"expr": field("Trade.SLA colour")["field"]}
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    write(p, v)
+books = []
+for page, label in enumerate(
+    ["Commerce", "Service", "SLA scenario", "Destination detail"], 1
+):
+    key = uid(500 + page)
+    books.append(dict(name=key))
+    write(
+        r / "bookmarks" / (key + ".bookmark.json"),
+        meta(
+            "bookmark",
+            name=key,
+            displayName=label,
+            options=dict(suppressData=True, suppressDisplay=True),
+            explorationState=dict(
+                version="1.3",
+                activeSection=uid(page),
+                sections={uid(page): dict(visualContainers={})},
+            ),
+        ),
+    )
+write(
+    r / "bookmarks" / "bookmarks.json", meta("bookmarksMetadata", "1.0.0", items=books)
+)
+# Native bookmark navigator inside each visible page
+for j in range(1, 5):
+    path = r / "pages" / uid(j)
+    for i in (1, 4):
+        p = get_visual(j, i)
+        if (root / p).exists():
+            obj = read(p)
+            obj["position"]["height"] = 265 if i == 1 else 190
+            if i == 4:
+                obj["position"]["y"] = 292
+            write(p, obj)
+    name = uid(j * 10 + 5)
+    write(
+        get_visual(j, 5),
+        meta(
+            "visualContainer",
+            "2.1.0",
+            name=name,
+            position=dict(x=16, y=488, width=182, height=214, z=5, tabOrder=5),
+            visual=dict(
+                visualType="bookmarkNavigator",
+                objects={"gridLayout": config(orientation=lit("Vertical"))},
+            ),
+        ),
+    )
+
 write(
     r / "pages/pages.json",
     meta(
         "pagesMetadata",
         "1.0.0",
-        pageOrder=list(map(uid, range(1, 4))),
+        pageOrder=list(map(uid, range(1, 6))),
         activePageName=uid(1),
     ),
 )
