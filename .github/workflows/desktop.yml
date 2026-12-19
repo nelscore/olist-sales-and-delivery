@@ -1,0 +1,215 @@
+name: Power BI Desktop acceptance
+on:
+  workflow_dispatch:
+  push:
+    paths: ['PowerBI.zip', 'DesktopChecks.dax', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Microsoft-signed Desktop for this job
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'PBIDesktopSetup_x64.exe'
+          curl.exe --retry 3 -fsSL https://download.microsoft.com/download/8/8/0/880BCA75-79DD-466A-927D-1ABF1F5454B0/PBIDesktopSetup_x64.exe -o $setup
+          if ($LASTEXITCODE -ne 0) { throw 'Microsoft download failed' }
+          $signature = Get-AuthenticodeSignature $setup
+          if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,'){throw 'Microsoft signature check failed'}
+          $installer = Start-Process $setup -ArgumentList '-quiet -norestart LANGUAGE=en-US ACCEPT_EULA=1 ENABLECXP=0' -PassThru -Wait
+          if($installer.ExitCode -notin @(0,3010)){throw "Installer exit code $($installer.ExitCode)"}
+          Expand-Archive PowerBI.zip -DestinationPath . -Force
+      - name: Exercise native report and local DAX engine
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class CaptureBI {
+           [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+           [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int cmd);
+           [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+           [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+          }
+          '@
+          $dir = (New-Item -Type Directory -Path evidence -Force).FullName
+          $exe = "$env:ProgramFiles\Microsoft Power BI Desktop\bin\PBIDesktop.exe"
+          $project = (Resolve-Path "powerbi\OlistBI.pbip").Path
+          $root = [System.Windows.Automation.AutomationElement]::RootElement
+          function Get-WindowsBI {
+           $all = $root.FindAll([System.Windows.Automation.TreeScope]::Children,[System.Windows.Automation.Condition]::TrueCondition)
+           foreach($a in $all){if((Get-Process -Id $a.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName -eq 'PBIDesktop'){ $a }}
+          }
+          function Save-BIWindow($win,$file) {
+           $handle = [IntPtr]$win.Current.NativeWindowHandle
+           $rect = $win.Current.BoundingRectangle
+           if($rect.Width -lt 10 -or $rect.Height -lt 10 -or $rect.Width -gt 6000 -or $rect.Height -gt 6000){return}
+           $bmp = New-Object System.Drawing.Bitmap([int]$rect.Width,[int]$rect.Height)
+           $ctx = [Drawing.Graphics]::FromImage($bmp)
+           $dc = $ctx.GetHdc()
+           try { $ok = [CaptureBI]::PrintWindow($handle,$dc,2) } finally {$ctx.ReleaseHdc($dc);$ctx.Dispose()}
+           if($ok){$bmp.Save("$dir\$file.png",[Drawing.Imaging.ImageFormat]::Png)}
+           $bmp.Dispose()
+          }
+          function Get-ElementsBI($win) {
+           $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
+          }
+          function Invoke-BI($element){
+           foreach($pattern in @([System.Windows.Automation.InvokePattern]::Pattern,[System.Windows.Automation.SelectionItemPattern]::Pattern)){
+              $control=$null
+              if($element.TryGetCurrentPattern($pattern,[ref]$control)){
+                if($pattern -eq [System.Windows.Automation.InvokePattern]::Pattern){$control.Invoke()}else{$control.Select()}
+                return $true
+              }
+           }
+           return $false
+          }
+          function Inspect-BI($stage){
+           $fg=[CaptureBI]::GetForegroundWindow()
+           if($fg -ne [IntPtr]::Zero){
+            $active=[System.Windows.Automation.AutomationElement]::FromHandle($fg)
+            if((Get-Process -Id $active.Current.ProcessId).ProcessName -eq 'PBIDesktop'){
+             Save-BIWindow $active "$stage-active"
+             @(Get-ElementsBI $active)|ForEach-Object{$_.Current.Name}|Set-Content "$dir\$stage-active.txt" -Encoding UTF8
+            }
+           }
+           $j=0
+           foreach($win in @(Get-WindowsBI)){
+            $j++
+            Write-Host "$stage window $j $($win.Current.Name)"
+            Save-BIWindow $win "$stage-$j"
+            $items=@(Get-ElementsBI $win)
+            $labels=@($items|ForEach-Object{if($_.Current.Name){$_.Current.ControlType.ProgrammaticName+' '+$_.Current.Name}})
+            $labels|Set-Content "$dir\$stage-$j.txt" -Encoding UTF8
+            $labels|Select-Object -First 30|ForEach-Object{Write-Host $_.Substring(0,[math]::Min($_.Length,180))}
+           }
+          }
+          Write-Host "Interactive $([Environment]::UserInteractive), desktop $((Get-Item $exe).VersionInfo.ProductVersion)"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--force-renderer-accessibility --disable-gpu"
+          $process=Start-Process -FilePath $exe -ArgumentList ('"'+$project+'"') -PassThru
+          Start-Sleep 48
+          Inspect-BI 'startup'
+          for($n=0;$n -lt 15;$n++){
+           $windows=@(Get-WindowsBI)
+           foreach($win in $windows){
+             $controls=@(Get-ElementsBI $win)
+             $choice=$controls|Where-Object{$_.Current.Name -in @('Not now','Maybe later','Skip','Got it','Close welcome screen','Apply changes') -and $_.Current.IsEnabled}|Select-Object -First 1
+             if($choice){Write-Host "Startup: $($choice.Current.Name)";[void](Invoke-BI $choice)}
+           }
+           $main=$windows|Where-Object{$_.Current.Name -match 'OlistBI'}|Select-Object -First 1
+           if($main -or ($windows.Current.Name -contains 'Issues were found')){break}
+           Start-Sleep 4
+          }
+          Inspect-BI 'opened'
+          if(!$main){throw 'No OlistBI report window. Inspect startup evidence.'}
+          $h=[IntPtr]$main.Current.NativeWindowHandle
+          [void][CaptureBI]::ShowWindowAsync($h,3)
+          [void][CaptureBI]::SetForegroundWindow($h)
+          Start-Sleep 2
+          $controls=@(Get-ElementsBI $main)
+          for($i=1;$i -lt $controls.Count;$i++){
+           if($controls[$i].Current.Name -eq 'Close' -and $controls[$i-1].Current.Name -in @('Collaborate and share','Optimize your report for mobile')){
+            try{[void](Invoke-BI $controls[$i])}catch{Write-Host 'Hint already closed'}
+           }
+          }
+          $requested=$false
+          foreach($button in @(Get-ElementsBI $main)){
+           if($button.Current.Name -eq 'Refresh now' -and $button.Current.IsEnabled -and (Invoke-BI $button)){
+            $requested=$true
+            break
+           }
+          }
+          Write-Host "Refresh requested: $requested"
+          Start-Sleep 12
+          Inspect-BI 'loading'
+          $remaining=@(Get-ElementsBI $main)|Where-Object{$_.Current.Name -eq 'Refresh now' -and $_.Current.IsEnabled}|Select-Object -Last 1
+          if($remaining){Write-Host "Refresh tables: $(Invoke-BI $remaining)"}
+          Start-Sleep 33
+          Inspect-BI 'refreshed'
+          $pages=(Get-Content powerbi/OlistBI.Report/definition/pages/pages.json -Raw|ConvertFrom-Json).pageOrder
+          $seen=0
+          $problems=@()
+          foreach($page in $pages){
+           $title=(Get-Content "powerbi/OlistBI.Report/definition/pages/$page/page.json" -Encoding UTF8 -Raw|ConvertFrom-Json).displayName
+           $tab=@(Get-ElementsBI $main)|Where-Object{$_.Current.Name -eq $title -or $_.Current.Name -like "$title Page*"}|Select-Object -First 1
+           if($tab -and (Invoke-BI $tab)){
+            Start-Sleep 2
+            Save-BIWindow $main "report-$page"
+            @(Get-ElementsBI $main)|ForEach-Object{$_.Current.Name}|Set-Content "$dir\report-$page.txt" -Encoding UTF8
+            $problems+=@(Get-ElementsBI $main |Where-Object{
+             !$_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 0 -and $_.Current.BoundingRectangle.Height -gt 0 -and
+             $_.Current.Name -match '^(Refresh now|See details|Error fetching data|Couldn.t load the data)'
+            }|ForEach-Object{"$title - $($_.Current.Name)"})
+            $seen++
+            Write-Host "Opened $title"
+           }
+          }
+          Write-Host "Pages activated: $seen"
+          $engine=@(Get-CimInstance Win32_Process -Filter "Name='msmdsrv.exe'")
+          if($engine.Count -ne 1){throw 'Expected exactly one Power BI engine on this fresh runner.'}
+          $port=@(Get-NetTCPConnection -State Listen -OwningProcess $engine[0].ProcessId|Select-Object -ExpandProperty LocalPort -Unique)[0]
+          if(!$port){throw 'No engine listener'}
+          $probe=Join-Path $env:RUNNER_TEMP 'DesktopProbe'
+          dotnet new console -f net8.0 -o $probe --no-restore
+          dotnet add $probe package Microsoft.AnalysisServices.AdomdClient --version 19.120.4
+          if($LASTEXITCODE){throw 'ADOMD dependency restore failed'}
+          @'
+          using Microsoft.AnalysisServices.AdomdClient;
+          using System.Globalization;
+          CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+          int port=int.Parse(args[0]);
+          if(port<1 || port>65535) throw new Exception("Invalid port");
+          using var conn=new AdomdConnection($"Data Source=localhost:{port};Connect Timeout=15;");
+          conn.Open();
+          using var cmd=conn.CreateCommand();
+          cmd.CommandText="EVALUATE ROW(\"Trade\",COUNTROWS('Trade'),\"Region\",COUNTROWS('Region'))";
+          int[] expected={556,27};
+          using(var counts=cmd.ExecuteReader()){
+           if(!counts.Read() || counts.FieldCount!=expected.Length)throw new Exception("Table count query failed");
+           for(int k=0;k<expected.Length;k++){
+            Console.WriteLine($"{counts.GetName(k)} {counts[k]}");
+            if(Convert.ToInt64(counts[k])!=expected[k])throw new Exception("Missing rows in "+counts.GetName(k));
+           }
+          }
+          cmd.CommandText=File.ReadAllText(args[1]);
+          cmd.CommandTimeout=90;
+          using var reader=cmd.ExecuteReader();
+          using var result=new StreamWriter(args[2]);
+          result.WriteLine("Check,Actual,Expected,Tolerance,Result");
+          int total=0,failed=0;
+          while(reader.Read()){
+           string line=string.Join(",",Enumerable.Range(0,5).Select(i=>"\""+Convert.ToString(reader.GetValue(i))!.Replace("\"","\"\"")+"\""));
+           Console.WriteLine(line);
+           result.WriteLine(line);
+           total++;
+           if(reader.IsDBNull(1) || Convert.ToString(reader[4])!="PASS" ||
+              Math.Abs(Convert.ToDouble(reader[1])-Convert.ToDouble(reader[2]))>Convert.ToDouble(reader[3]))failed++;
+          }
+          Console.WriteLine($"{total-failed}/{total} numeric checks passed");
+          return total==14 && failed==0 ? 0 : 1;
+          '@ | Set-Content "$probe\Program.cs" -Encoding UTF8
+          dotnet run --project $probe -- $port "$pwd\DesktopChecks.dax" "$pwd\DesktopResults.csv"
+          if($LASTEXITCODE){throw 'Native DAX checks did not pass'}
+          if($problems.Count){$problems | Write-Host;throw 'Visible report warnings detected'}
+          $distinct=@(Get-ChildItem "$dir\report-*.png"|Get-FileHash|Select-Object -ExpandProperty Hash -Unique)
+          if($distinct.Count -ne 3){throw 'Expected three distinct page images'}
+          if($seen -ne 3){throw 'Page captures incomplete.'}
+      - name: Preserve report-window evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-acceptance
+          retention-days: 3
+          if-no-files-found: warn
+          path: |
+            evidence/
+            DesktopResults.csv
+
