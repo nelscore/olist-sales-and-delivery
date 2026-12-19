@@ -1,3 +1,4 @@
+-- LEGACY design only. Use warehouse/model.sql and warehouse/report.py for corrected buyer cohorts and order-seller attribution.
 -- PostgreSQL schema for Olist Brazilian E-Commerce Analysis
 -- Based on the Brazilian E-Commerce Public Dataset by Olist (CC BY-NC-SA 4.0)
 -- Raw CSVs kept externally; this schema imports and transforms the data.

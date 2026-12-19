@@ -1,0 +1,14 @@
+waiting for server to start.... done
+server started
+INFO:olist:orders 99441 replace
+INFO:olist:lines 112650 replace
+INFO:olist:responses 99224 replace
+INFO:olist:buyers 99441 replace
+INFO:olist:products 32951 replace
+INFO:olist:sellers 3095 replace
+INFO:olist:places 1000163 replace
+INFO:olist:tenders 103886 replace
+INFO:olist:translation 71 replace
+INFO:olist:committed • 9 changed sources
+waiting for server to shut down.... done
+server stopped

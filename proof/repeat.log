@@ -1,0 +1,14 @@
+waiting for server to start.... done
+server started
+INFO:olist:orders 99441 skip
+INFO:olist:lines 112650 skip
+INFO:olist:responses 99224 skip
+INFO:olist:buyers 99441 skip
+INFO:olist:products 32951 skip
+INFO:olist:sellers 3095 skip
+INFO:olist:places 1000163 skip
+INFO:olist:tenders 103886 skip
+INFO:olist:translation 71 skip
+INFO:olist:committed • 0 changed sources
+waiting for server to shut down.... done
+server stopped

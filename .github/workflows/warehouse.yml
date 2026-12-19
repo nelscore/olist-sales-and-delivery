@@ -1,0 +1,43 @@
+name: Commerce refresh
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['warehouse/**', 'bi/**', 'web/**', 'refresh.sh', 'platform.txt', '.github/workflows/warehouse.yml']
+  push:
+    branches: [main]
+    paths: ['warehouse/**', 'bi/**', 'web/**', 'refresh.sh', 'platform.txt', '.github/workflows/warehouse.yml']
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:disposable@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r platform.txt
+      - run: sh refresh.sh
+      - run: python warehouse/load.py raw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reconciled-snapshot
+          path: |
+            reports/
+            web/
+            proof/*.json
+            PowerBI.zip
+            DesktopChecks.dax
