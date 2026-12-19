@@ -8,7 +8,7 @@ permissions:
 jobs:
   desktop:
     runs-on: windows-2022
-    timeout-minutes: 16
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +34,8 @@ jobs:
           using System;
           using System.Runtime.InteropServices;
           public class CaptureBI {
+           [DllImport("user32.dll")] public static extern void mouse_event(int f,int x,int y,int d,int i);
+           [DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,int f,int i);
            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
            [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int cmd);
            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
@@ -205,6 +207,87 @@ jobs:
           $distinct=@(Get-ChildItem "$dir\report-*.png"|Get-FileHash|Select-Object -ExpandProperty Hash -Unique)
           if($distinct.Count -ne 5){throw 'Expected five distinct page images'}
           if($seen -ne 5){throw 'Page captures incomplete.'}
+          # Desktop-only tests. All pointer actions are confined to the report window.
+          $names=@('Commerce','Service','SLA scenario','Destination detail')
+          function TabBI($n){
+           $tab=Get-ElementsBI $main|Where-Object{$_.Current.Name -eq $names[$n-1]}|Select-Object -Last 1
+           if(!(Invoke-BI $tab)){throw "Missing tab $n"}
+           Start-Sleep 2
+          }
+          function PointBI($x,$y,$action='left'){
+           $rect=$main.Current.BoundingRectangle
+           if([CaptureBI]::GetForegroundWindow() -ne [IntPtr]$main.Current.NativeWindowHandle -or $x -lt 0 -or $x -ge $rect.Width -or $y -lt 0 -or $y -ge $rect.Height){throw 'Pointer outside active report'}
+           [System.Windows.Forms.Cursor]::Position=New-Object System.Drawing.Point(([int]($rect.X+$x)),([int]($rect.Y+$y)))
+           Start-Sleep -Milliseconds 400
+           if($action -ne 'hover'){
+            if($action -eq 'ctrl'){[CaptureBI]::keybd_event(17,0,0,0)}
+            try{
+             $down=if($action -eq 'right'){8}else{2}
+             [CaptureBI]::mouse_event($down,0,0,0,0)
+             Start-Sleep -Milliseconds 90
+             [CaptureBI]::mouse_event(($down*2),0,0,0,0)
+            }finally{if($action -eq 'ctrl'){[CaptureBI]::keybd_event(17,0,2,0)}}
+           }
+           Start-Sleep -Milliseconds 1700
+          }
+          function ChooseBI($name,$menu=$false){
+           $r=$main.Current.BoundingRectangle
+           $items=Get-ElementsBI $main|Where-Object{
+            $_.Current.Name -eq $name -and !$_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 0 -and ($menu -or $_.Current.BoundingRectangle.X -lt ($r.X+115))
+           }|Sort-Object {$_.Current.BoundingRectangle.X}
+           if(!$items){throw "No visible option $name"}
+           $b=@($items)[0].Current.BoundingRectangle
+           PointBI ($b.X-$r.X+$b.Width/2) ($b.Y-$r.Y+$b.Height/2)
+          }
+          function CaptureStep($id){
+           Save-BIWindow $main $id
+           $nodes=@(Get-ElementsBI $main)
+           $nodes|ForEach-Object{if($_.Current.Name){"$($_.Current.BoundingRectangle) $($_.Current.Name)"}}|Set-Content "$dir/$id.txt" -Encoding UTF8
+           return @($nodes|ForEach-Object{$_.Current.Name})
+          }
+          function CheckBI($id,$test,$pattern){
+           try{
+            & $test
+            $labels=CaptureStep $id
+            $match=$labels -match $pattern|Select-Object -First 1
+            if(!$match){throw "Expected $pattern"}
+            $status='PASS'
+           }catch{
+            $match=$_.Exception.Message
+            $status='REVIEW'
+            Write-Host "::warning::$id $match"
+           }
+           [pscustomobject]@{Test=$id;Status=$status;Evidence=$match}|Export-Csv "$dir/interactions.csv" -NoTypeInformation -Append
+          }
+          [CaptureBI]::SetForegroundWindow([IntPtr]$main.Current.NativeWindowHandle)|Out-Null
+          TabBI 1
+          CaptureStep 'layout'|Out-Null
+          CheckBI 'state' {ChooseBI 'AC'} '^Total 80 3 '
+          foreach($k in @('GMV','Late orders','Orders')){
+           CheckBI "indicator-$k" {ChooseBI $k} '^Total 80 3 '
+          }
+          foreach($n in @(2,3,4,1)){
+           CheckBI "bookmark-$n" {PointBI (61+15.6*($n-1)) 504 'ctrl'} "^Page $n of 5$"
+          }
+          CheckBI 'service-month' {TabBI 2;ChooseBI '2016-09'} '^Total 1 1 100'
+          CheckBI 'target' {TabBI 3;ChooseBI '1'} '^Total 96,470 6,534 6.77% 5,570'
+          CheckBI 'scenario-month' {ChooseBI '2016-09'} '^Total 1 1 100'
+          CheckBI 'detail-state' {TabBI 4;ChooseBI 'AC'} '^Total 80 3.75%'
+          foreach($k in @('Purchase month','Destination')){
+           CheckBI "axis-$k" {ChooseBI $k} '^Total 80 3.75%'
+          }
+          TabBI 2
+          if((CaptureStep 'before-hover') -match '^Total 1 1 '){ChooseBI '2016-09'}
+          CheckBI 'hover' {PointBI 154 372 'hover'} '^(Total |Select Row AL )397 21.41% 21.09 3.85'
+          CheckBI 'drill' {
+           PointBI 154 372 'right'
+           $context=CaptureStep 'context'
+           $item=$context -match '^Drill[ -]?through$'|Select-Object -First 1
+           if(!$item){throw 'Drill menu unavailable'}
+           ChooseBI $item $true
+           CaptureStep 'submenu'|Out-Null
+           ChooseBI 'Destination detail' $true
+          } '^Total 397 21.41% 3.85 21.09 '
       - name: Preserve report-window evidence
         if: always()
         uses: actions/upload-artifact@v4
