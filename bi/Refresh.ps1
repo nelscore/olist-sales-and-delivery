@@ -39,7 +39,9 @@ try {
   if(!$pt.RefreshTable()){throw 'Pivot refresh failed'}
   $sheet=$book.Worksheets.Add()
   $sheet.Name='State GMV'
-  $shape=$pt.PivotCache().CreatePivotChart($sheet.Name,51,20,20,850,395)
+  # A separate source cache keeps the four management measures out of the GMV series.
+  $cache=$book.PivotCaches().Create(1,"Source!R5C2:R561C10",5)
+  $shape=$cache.CreatePivotChart($sheet.Name,51,20,20,850,395)
   $chart=$shape.Chart
   $linked=$chart.PivotLayout.PivotTable
   if(!$linked){throw 'Expected native PivotChart'}
