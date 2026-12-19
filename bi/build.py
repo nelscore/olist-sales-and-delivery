@@ -79,7 +79,7 @@ def tab(name, df, measures):
 
 r = Path("OlistBI.Report/definition")
 write(r / "version.json", meta("versionMetadata", "1.0.0", version="2.0.0"))
-write(r / "report.json", meta("report", themeCollection={}))
+write(r / "report.json", meta("report", themeCollection={}, settings={"useEnhancedTooltips": True}))
 
 
 def uid(n):
@@ -360,7 +360,13 @@ def bound_page(j, label, kind, w, h):
                     )
                 ]
             ),
-            **({"visibility": "HiddenInViewMode"} if j == 5 else {}),
+            **(
+                {
+                    "visibility": "HiddenInViewMode",
+                    "objects": {"pageInformation": config(pageInformationType=lit("Tooltip"))},
+                }
+                if j == 5 else {}
+            ),
         ),
     )
 
@@ -423,11 +429,13 @@ for page, label in enumerate(
     title_style(chart, label)
     if page in (2, 3):
         chart["visualContainerObjects"]["visualTooltip"] = config(
+            show={"expr": {"Literal": {"Value": "true"}}},
             type=lit("ReportPage"), section=lit(uid(5))
         )
         chart["objects"] = {
             "dataPoint": [
                 {
+                    "selector": {"data": [{"dataViewWildcard": {"matchingOption": 1}}]},
                     "properties": {
                         "fill": {
                             "solid": {
