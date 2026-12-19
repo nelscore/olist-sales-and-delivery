@@ -32,3 +32,25 @@ with zipfile.ZipFile("Olist-Management.xlsx") as z:
             abs(float(sheet.find(".//{*}c[@r='" + cell + "']/{*}v").text) - v) < 0.001
         )
 print("Data, cohort, risk population, PBIP structure and Excel controls passed")
+
+for key, n, events in [("rolling", 18603, 672), ("handoff", 18808, 567)]:
+    experiment = d["risk"][key]
+    test = experiment.get("test", experiment)
+    assert sum(x["n"] for x in test["bands"]) == n == test["n"]
+    assert sum(x["late"] for x in test["bands"]) == events == test["late"]
+    assert len(experiment["folds"]) == 8
+    for fold in experiment["folds"]:
+        assert fold["last_due"] < fold["month"] + "-01"
+        assert all(
+            0 <= score <= 1
+            for values in fold["scores"].values()
+            for score in values.values()
+        )
+    for model in test["scores"]:
+        pooled = (
+            sum(x["n"] * x["scores"][model]["brier"] for x in experiment["folds"][-3:])
+            / n
+        )
+        assert math.isclose(pooled, test["scores"][model]["brier"])
+assert d["risk"] == json.loads(Path("proof/risk.json").read_text())
+print("Both prediction times, deadline cutoffs, event counts and Brier pooling passed")
