@@ -9,3 +9,5 @@ raw/
 powerbi/
 *.inspect.ndjson
 Olist-Refreshed.xlsx
+validation-olist*/
+ExcelEvidence.json
