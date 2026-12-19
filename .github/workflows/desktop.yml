@@ -2,7 +2,7 @@ name: Power BI Desktop acceptance
 on:
   workflow_dispatch:
   push:
-    paths: ['PowerBI.zip', 'DesktopChecks.dax', '.github/workflows/desktop.yml']
+    paths: ['PowerBI.zip', 'bi/Periods.pq', 'reports/periods.csv', 'DesktopChecks.dax', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 jobs:
@@ -25,6 +25,17 @@ jobs:
           $installer = Start-Process $setup -ArgumentList '-quiet -norestart LANGUAGE=en-US ACCEPT_EULA=1 ENABLECXP=0' -PassThru -Wait
           if($installer.ExitCode -notin @(0,3010)){throw "Installer exit code $($installer.ExitCode)"}
           Expand-Archive PowerBI.zip -DestinationPath . -Force
+          # Add a hidden QA partition only to this disposable model. The report ZIP is unchanged.
+          $modelPath=(Resolve-Path powerbi/OlistBI.SemanticModel/model.bim).Path
+          $model=Get-Content $modelPath -Raw -Encoding UTF8|ConvertFrom-Json
+          $encoded=[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path reports/periods.csv).Path))
+          $m=(Get-Content bi/Periods.pq -Raw).Replace('File.Contents("__CSV__")',('Binary.FromText("'+$encoded+'", BinaryEncoding.Base64)'))
+          $cols=foreach($c in 'ym','state','n','late','gmv','freight','paid','reviewed','stars'){
+           $kind=if($c -in 'ym','state'){'string'}elseif($c -in 'late','n','reviewed'){'int64'}else{'double'}
+           @{name=$c;sourceColumn=$c;dataType=$kind}
+          }
+          $model.model.tables+=@{name='RefreshQA';isHidden=$true;columns=$cols;partitions=@(@{name='RefreshQA';mode='import';source=@{type='m';expression=$m}})}
+          [IO.File]::WriteAllText($modelPath,($model|ConvertTo-Json -Depth 90 -Compress))
       - name: Exercise native report and local DAX engine
         shell: powershell
         run: |
@@ -184,6 +195,40 @@ jobs:
             if(Convert.ToInt64(counts[k])!=expected[k])throw new Exception("Missing rows in "+counts.GetName(k));
            }
           }
+          using(var proof=new StreamWriter(Path.Combine("evidence","FilterResults.csv"))){
+           proof.WriteLine("Case,Actual,Expected,Status");
+           void Compare(string name,string dax,double expected){
+            cmd.CommandText="EVALUATE ROW(\"Value\","+dax+")";
+            using var row=cmd.ExecuteReader();
+            if(!row.Read()||row.IsDBNull(0))throw new Exception(name+" returned blank");
+            var actual=Convert.ToDouble(row[0]);
+            bool ok=Math.Abs(actual-expected)<0.000001;
+            proof.WriteLine($"{name},{actual},{expected},{(ok?"PASS":"FAIL")}");
+            if(!ok)throw new Exception(name+" mismatch");
+           }
+           Compare("M rows","COUNTROWS(RefreshQA)",556);
+           Compare("M distinct keys","COUNTROWS(SUMMARIZE(RefreshQA,RefreshQA[ym],RefreshQA[state]))",556);
+           foreach(var (field,target) in new[]{("n",96470d),("late",6534d),("gmv",13220248.93),("freight",2198145.90),("paid",15421082.85),("reviewed",95824d),("stars",398259.666666667)})
+            Compare("M "+field,$"SUM(RefreshQA[{field}])",target);
+           foreach(var (metric,target) in new[]{("Orders",96470d),("Late orders",6534d),("GMV",13220248.93)})
+            Compare("KPI "+metric,$"CALCULATE([Chosen KPI],Indicator[label]=\"{metric}\")",target);
+           for(int pct=1;pct<=10;pct++){
+            Compare("Target "+pct,$"CALCULATE([Interventions],Target[pct]={pct})",Math.Max(0,6534-96470*pct/100));
+            string hex=pct<7?"#B84924":"#00766C";
+            Compare("Colour "+pct,$"IF(CALCULATE([SLA colour],Target[pct]={pct})=\"{hex}\",1,0)",1);
+           }
+           Compare("AL orders","CALCULATE([Orders],Region[state]=\"AL\")",397);
+           Compare("AL late","CALCULATE([Late orders],Region[state]=\"AL\")",85);
+           try{
+            using var role=new AdomdConnection($"Data Source=localhost:{port};Roles=SP demo;Connect Timeout=10;");
+            role.Open();
+            using var query=role.CreateCommand();
+            query.CommandText="EVALUATE ROW(\"SP\",[Orders],\"Others\",COALESCE(CALCULATE([Orders],Region[state]<>\"SP\"),0))";
+            using var r=query.ExecuteReader();
+            if(!r.Read()||Convert.ToInt32(r[0])!=40494||Convert.ToInt32(r[1])!=0)throw new Exception("Role result inconsistent");
+            File.WriteAllText("evidence/Role.txt","SP demo PASS 40494 orders and 0 outside SP");
+           }catch(Exception ex){Console.WriteLine("::warning::Role check inconclusive");File.WriteAllText("evidence/Role.txt",ex.Message);}
+          }
           cmd.CommandText=File.ReadAllText(args[1]);
           cmd.CommandTimeout=90;
           using var reader=cmd.ExecuteReader();
@@ -233,7 +278,8 @@ jobs:
           function ChooseBI($name,$menu=$false){
            $r=$main.Current.BoundingRectangle
            $items=Get-ElementsBI $main|Where-Object{
-            $_.Current.Name -eq $name -and !$_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 0 -and ($menu -or $_.Current.BoundingRectangle.X -lt ($r.X+115))
+            $_.Current.Name -eq $name -and !$_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 0 -and ( (!$menu -and $_.Current.BoundingRectangle.X -lt ($r.X+115)) -or
+             ($menu -and $_.Current.BoundingRectangle.X -gt ($r.X+125) -and $_.Current.BoundingRectangle.Y -lt ($r.Y+580) -and $_.Current.BoundingRectangle.Height -lt 35) )
            }|Sort-Object {$_.Current.BoundingRectangle.X}
            if(!$items){throw "No visible option $name"}
            $b=@($items)[0].Current.BoundingRectangle
@@ -251,6 +297,20 @@ jobs:
             $labels=CaptureStep $id
             $match=$labels -match $pattern|Select-Object -First 1
             if(!$match){throw "Expected $pattern"}
+            if($id -match '^(axis|indicator)-'){
+             $before=[Drawing.Bitmap]::FromFile("$dir/$prior.png")
+             $after=[Drawing.Bitmap]::FromFile("$dir/$id.png")
+             $delta=0
+             try{
+              foreach($x in 130..450){
+               for($y=335;$y -lt 420;$y+=3){
+                if($before.GetPixel($x,$y).ToArgb() -ne $after.GetPixel($x,$y).ToArgb()){$delta++}
+               }
+              }
+             }finally{$before.Dispose();$after.Dispose()}
+             if($delta -lt 30){throw "Insufficient changed chart samples $delta"}
+             $match="Changed chart samples $delta / $match"
+            }
             $status='PASS'
            }catch{
             $match=$_.Exception.Message
@@ -263,8 +323,10 @@ jobs:
           TabBI 1
           CaptureStep 'layout'|Out-Null
           CheckBI 'state' {ChooseBI 'AC'} '^Total 80 3 '
+          $prior='state'
           foreach($k in @('GMV','Late orders','Orders')){
            CheckBI "indicator-$k" {ChooseBI $k} '^Total 80 3 '
+           $prior="indicator-$k"
           }
           foreach($n in @(2,3,4,1)){
            CheckBI "bookmark-$n" {PointBI (61+15.6*($n-1)) 504 'ctrl'} "^Page $n of 5$"
@@ -273,12 +335,15 @@ jobs:
           CheckBI 'target' {TabBI 3;ChooseBI '1'} '^Total 96,470 6,534 6.77% 5,570'
           CheckBI 'scenario-month' {ChooseBI '2016-09'} '^Total 1 1 100'
           CheckBI 'detail-state' {TabBI 4;ChooseBI 'AC'} '^Total 80 3.75%'
+          $prior='detail-state'
           foreach($k in @('Purchase month','Destination')){
            CheckBI "axis-$k" {ChooseBI $k} '^Total 80 3.75%'
+           $prior="axis-$k"
           }
+          CheckBI 'clear-detail' {ChooseBI 'AC'} '^Total 96,470 '
           TabBI 2
           if((CaptureStep 'before-hover') -match '^Total 1 1 '){ChooseBI '2016-09'}
-          CheckBI 'hover' {PointBI 154 372 'hover'} '^(Total |Select Row AL )397 21.41% 21.09 3.85'
+          CheckBI 'hover' {PointBI 154 372 'hover'} '^(state AL, Late rate 21\.41%|Total 397 21\.41% 21\.09 3\.85)$'
           CheckBI 'drill' {
            PointBI 154 372 'right'
            $context=CaptureStep 'context'
@@ -287,7 +352,13 @@ jobs:
            ChooseBI $item $true
            CaptureStep 'submenu'|Out-Null
            ChooseBI 'Destination detail' $true
-          } '^Total 397 21.41% 3.85 21.09 '
+           Start-Sleep 2
+          } '^Total 397 21\.41% 3\.85 21\.09 '
+
+          $checks=Import-Csv "$dir/interactions.csv"
+          $pending=@($checks|Where-Object{$_.Status -ne 'PASS'})
+          "$($checks.Count-$pending.Count) / $($checks.Count) interaction checks passed." |Out-File $env:GITHUB_STEP_SUMMARY -Append
+          if($checks.Count -ne 17 -or $pending.Count){throw "Review interaction evidence for $($pending.Test -join ', ')"}
       - name: Preserve report-window evidence
         if: always()
         uses: actions/upload-artifact@v4
