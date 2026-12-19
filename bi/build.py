@@ -360,13 +360,6 @@ def bound_page(j, label, kind, w, h):
                     )
                 ]
             ),
-            **(
-                {
-                    "visibility": "HiddenInViewMode",
-                    "objects": {"pageInformation": config(pageInformationType=lit("Tooltip"))},
-                }
-                if j == 5 else {}
-            ),
         ),
     )
 
@@ -402,11 +395,19 @@ title_style(v["visual"], "Item GMV  /  choose a breakdown")
 write(get_visual(4, 2), v)
 j = 5
 path = r / "pages" / uid(j)
-bound_page(5, "Lane tooltip", "Tooltip", 480, 245)
+# An explicit tooltip target receives the hovered category as context.
+# A drill-through binding here can suppress the page on hover.
+write(
+    path / "page.json",
+    meta("page", name=uid(5), displayName="Lane tooltip",
+         displayOption="FitToPage", type="Tooltip", height=165, width=480,
+         visibility="HiddenInViewMode",
+         pageBinding=dict(name=uid(805), type="Default", parameters=[])),
+)
 visual(
     1,
     "tableEx",
-    (5, 6, 470, 232),
+    (5, 6, 470, 153),
     Values=[
         "Region.state",
         "Trade.Orders",
@@ -415,6 +416,10 @@ visual(
         "Trade.Review mean",
     ],
 )
+tip_path = get_visual(5, 1)
+tip = read(tip_path)
+title_style(tip["visual"], "Delivery profile by destination")
+write(tip_path, tip)
 for page, label in enumerate(
     [
         "Commercial trend  /  selected KPI",
@@ -429,8 +434,7 @@ for page, label in enumerate(
     title_style(chart, label)
     if page in (2, 3):
         chart["visualContainerObjects"]["visualTooltip"] = config(
-            show={"expr": {"Literal": {"Value": "true"}}},
-            type=lit("ReportPage"), section=lit(uid(5))
+            section=lit(uid(5))
         )
         chart["objects"] = {
             "dataPoint": [
