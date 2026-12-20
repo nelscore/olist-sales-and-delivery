@@ -27,9 +27,10 @@ The Excel check preserves the original workbook. Its output query points at the 
 - [Workbook test](tests/test_workbook.py) checked all 5,004 source values and 5,004 cached PivotTable values against the CSV, including the missing payment convention. Seven offline tests passed. The Windows job parsed the scripts, then recorded an Excel skip because Excel Desktop was absent. No Excel COM refresh, PivotChart execution or Excel licence verification is claimed.
 - The [initial interaction run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50483119386) revealed a standard hover tooltip and an ambiguous drill-through selector. The revised tests distinguish the context menu from navigation buttons. The KPI and axis checks require changed pixels inside the plot and a stable filtered total. A colour calculation check in DAX alone does not verify the colour of each bar.
 
-- [Revised native release](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50484411548) passed 17/17 listed interactions, 14 original DAX checks and 34 additional comparisons. The latter comprise nine query checks, three KPI selections, ten intervention targets, ten colour decisions and two Alagoas checks. The role connection returned 40,494 orders in SP and zero outside it. A simulated local model role does not establish production security.
+- [Revised native release](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50487303774) passed 17/17 listed interactions, 14 original DAX checks and 34 additional comparisons. The latter comprise nine query checks, three KPI selections, ten intervention targets, ten colour decisions and two Alagoas checks. The role connection returned 40,494 orders in SP and zero outside it. A simulated local model role does not establish production security.
 - The test runner added a hidden table to a disposable model and replaced only the file input of Periods.pq with the same CSV bytes in memory. The Microsoft Power Query engine in Power BI returned 556 distinct keys and reconciled all seven numeric totals. This excludes Excel file access, the Excel provider, query refresh and PivotChart rendering.
-- The revised Service chart shows both SLA colours. Hover produced the enhanced standard tooltip for AL at 21.41%. The hidden Lane tooltip page rendered separately but did **not** appear in that hover test. Drill-through reached the destination with 397 orders, 3.85 stars and R$78,855.72 in GMV. The matrix covers specific paths on the hosted 1024 × 768 Windows display. It does not certify all filter combinations, alternate resolutions, or custom tooltip activation.
+- The revised Service chart shows both SLA colours. The [Service hover screenshot](Desktop-Hover.png) shows the custom delivery profile for Alagoas. The row reports 397 orders, 21.41% late, 21.09 transit days and a 3.85 review mean. The automated check requires all four values together. A standard tooltip cannot pass. Drill-through preserved that state and returned R$78,855.72 GMV. Both Service and SLA scenario charts reference this page. Direct hover validation covered the Service chart on the hosted Windows display, not every state or screen size.
+
 ## Native interaction matrix
 
 [Download results and screenshots](DesktopEvidence.zip) · [Workflow](.github/workflows/desktop.yml)
@@ -51,5 +52,5 @@ The Excel check preserves the original workbook. Its output query points at the 
 | axis-Purchase month | PASS | Changed chart samples 4535 / Total 80 3.75% 4.09 17.56 15,930.97 |
 | axis-Destination | PASS | Changed chart samples 4535 / Total 80 3.75% 4.09 17.56 15,930.97 |
 | clear-detail | PASS | Total 96,470 6.77% 4.16 9.33 13,220,248.93 |
-| hover | PASS | state AL, Late rate 21.41% |
+| hover | PASS | Select Row AL 397 21.41% 21.09 3.85 |
 | drill | PASS | Total 397 21.41% 3.85 21.09 78,855.72 |
