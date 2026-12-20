@@ -343,7 +343,8 @@ jobs:
           CheckBI 'clear-detail' {ChooseBI 'AC'} '^Total 96,470 '
           TabBI 2
           if((CaptureStep 'before-hover') -match '^Total 1 1 '){ChooseBI '2016-09'}
-          CheckBI 'hover' {PointBI 154 372 'hover'} '^(state AL, Late rate 21\.41%|Total 397 21\.41% 21\.09 3\.85)$'
+          # The standard tooltip lacks orders, transit time and review score.
+          CheckBI 'hover' {PointBI 154 372 'hover';Start-Sleep 2} '^(Select Row AL|Total) 397 21\.41% 21\.09 3\.85$'
           CheckBI 'drill' {
            PointBI 154 372 'right'
            $context=CaptureStep 'context'

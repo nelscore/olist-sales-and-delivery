@@ -6,11 +6,11 @@
 
 ![Executive view with monthly GMV and service pressure by destination](proof/page-0.png)
 
-**Native validation**  [Windows Desktop run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50484411548) passed [14 of 14 DAX controls](DesktopResults.csv). View the captured [Commerce](Desktop-1.png), [Service](Desktop-2.png) [SLA scenario](Desktop-3.png), [Destination detail](Desktop-4.png) and [Lane tooltip](Desktop-5.png) pages. [Docker Compose run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50483656856) verified the full stack on Ubuntu. [PostgreSQL container refresh](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50474252049) and [legacy tests](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50474252090) passed.
+**Native validation**  [Windows Desktop run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50487303774) passed [14 of 14 DAX controls](DesktopResults.csv). View the captured [Commerce](Desktop-1.png), [Service](Desktop-2.png) [SLA scenario](Desktop-3.png), [Destination detail](Desktop-4.png) and [Lane tooltip](Desktop-5.png) pages. [Docker Compose run](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50483656856) verified the full stack on Ubuntu. [PostgreSQL container refresh](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50474252049) and [legacy tests](https://github.com/nelscore/olist-sales-and-delivery/actions/runs/50474252090) passed.
 
 [Interaction matrix and limits](VALIDATION.md) · [Desktop evidence ZIP](DesktopEvidence.zip) · [Workstation check](Verify.ps1)
 
-17 native interaction tests passed, including all four bookmark destinations, both axis choices and an Alagoas drill-through. The enhanced standard tooltip appeared on hover. The custom tooltip only rendered as its own page. The SP demo role excluded all other states. Power Query transformations ran in Power BI. The Excel Desktop refresh and PivotChart still require a licensed workstation. Docker ran on hosted Ubuntu.
+17 native interaction tests passed, including all four bookmark destinations, both axis choices and an Alagoas drill-through. Hovering over Alagoas on Service opened the [custom delivery profile](Desktop-Hover.png) with orders, late rate, transit time and review score. The SP demo role excluded all other states. Power Query transformations ran in Power BI. The Excel Desktop refresh and PivotChart still require a licensed workstation. Docker ran on hosted Ubuntu.
 
 ## Decision brief
 
